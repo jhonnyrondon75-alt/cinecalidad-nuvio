@@ -5,29 +5,35 @@ const MOVIES = [
     type: "movie",
     name: "Big Buck Bunny",
     year: "2008",
-    description: "Una divertida aventura animada."
+    description: "Cortometraje animado de Blender Foundation.",
+    url: "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+    filename: "Big-Buck-Bunny.mp4"
   },
   {
     id: "cc:sintel",
     type: "movie",
     name: "Sintel",
     year: "2010",
-    description: "Una aventura fantástica de animación."
+    description: "Cortometraje fantástico de Blender Foundation.",
+    url: "https://storage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+    filename: "Sintel.mp4"
   },
   {
     id: "cc:tears-of-steel",
     type: "movie",
     name: "Tears of Steel",
     year: "2012",
-    description: "Una historia de ciencia ficción."
+    description: "Cortometraje de ciencia ficción de Blender Foundation.",
+    url: "https://storage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+    filename: "Tears-of-Steel.mp4"
   }
 ];
 
 const manifest = {
   id: "com.jhonnyrondon75.cinecalidadnuvio",
-  version: "1.0.0",
+  version: "1.1.0",
   name: "CineCalidad Nuvio",
-  description: "Catálogo de películas y series de fuentes abiertas.",
+  description: "Catálogo de películas de prueba y fuentes abiertas autorizadas.",
   types: ["movie", "series"],
   idPrefixes: ["cc:"],
   resources: ["catalog", "meta", "stream"],
@@ -35,88 +41,169 @@ const manifest = {
     {
       type: "movie",
       id: "peliculas",
-      name: "Películas",
-      extra: [{ name: "search" }]
+      name: "Películas de prueba",
+      pageSize: 20,
+      extra: [
+        { name: "search" },
+        { name: "skip" }
+      ]
     },
     {
       type: "series",
       id: "series",
       name: "Series",
-      extra: [{ name: "search" }]
+      pageSize: 20,
+      extra: [
+        { name: "search" },
+        { name: "skip" }
+      ]
     }
   ]
 };
 
-const response = (data) => new Response(
-  JSON.stringify(data),
-  {
-    headers: {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": "*"
-    }
+const headers = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Cache-Control": "public, max-age=300"
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers
+  });
+}
+
+function decode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
   }
-);
+}
 
 export default {
   async fetch(request) {
-    const url = new URL(request.url);
-    const path = url.pathname.split("/").filter(Boolean);
-
     if (request.method === "OPTIONS") {
-      return new Response(null, {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, OPTIONS"
+      return new Response(null, { status: 204, headers });
+    }
+
+    if (request.method !== "GET") {
+      return json({ error: "Método no permitido" }, 405);
+    }
+
+    const url = new URL(request.url);
+
+    const parts = url.pathname
+      .split("/")
+      .filter(Boolean)
+      .map(decode);
+
+    if (parts.length > 0) {
+      parts[parts.length - 1] =
+        parts[parts.length - 1].replace(/\.json$/, "");
+    }
+
+    if (url.pathname === "/manifest.json") {
+      return json(manifest);
+    }
+
+    // CATÁLOGO
+    if (parts[0] === "catalog" && parts.length >= 3) {
+      const type = parts[1];
+      const catalogId = parts[2];
+
+      const search = (
+        url.searchParams.get("search") || ""
+      ).trim().toLowerCase();
+
+      const skip = Math.max(
+        0,
+        parseInt(url.searchParams.get("skip") || "0", 10) || 0
+      );
+
+      if (type === "movie" && catalogId === "peliculas") {
+        const matches = MOVIES.filter(movie =>
+          !search || movie.name.toLowerCase().includes(search)
+        );
+
+        const metas = matches
+          .slice(skip, skip + 20)
+          .map(movie => ({
+            id: movie.id,
+            type: movie.type,
+            name: movie.name,
+            description: movie.description,
+            releaseInfo: movie.year
+          }));
+
+        return json({ metas });
+      }
+
+      if (type === "series" && catalogId === "series") {
+        return json({ metas: [] });
+      }
+
+      return json({ metas: [] });
+    }
+
+    // INFORMACIÓN DE PELÍCULA
+    if (parts[0] === "meta" && parts.length >= 3) {
+      const movie = parts[1] === "movie"
+        ? MOVIES.find(item => item.id === parts[2])
+        : null;
+
+      if (!movie) {
+        return json({ meta: null });
+      }
+
+      return json({
+        meta: {
+          id: movie.id,
+          type: movie.type,
+          name: movie.name,
+          description: movie.description,
+          releaseInfo: movie.year,
+          genres: ["Animación", "Cortometraje"],
+          links: [
+            {
+              name: "Blender Open Movies",
+              category: "official",
+              url: "https://studio.blender.org/films/"
+            }
+          ]
         }
       });
     }
 
-    if (url.pathname === "/manifest.json") {
-      return response(manifest);
-    }
+    // REPRODUCCIÓN
+    if (parts[0] === "stream" && parts.length >= 3) {
+      const movie = parts[1] === "movie"
+        ? MOVIES.find(item => item.id === parts[2])
+        : null;
 
-    if (path[0] === "catalog") {
-      const type = path[1];
-      const catalog = path[2];
-
-      if (type === "movie" && catalog === "peliculas") {
-        const query = url.searchParams.get("search");
-        const items = MOVIES.filter(movie =>
-          !query || movie.name.toLowerCase().includes(query.toLowerCase())
-        );
-
-        return response({
-          metas: items.map(movie => ({
-            id: movie.id,
-            type: "movie",
-            name: movie.name,
-            releaseInfo: movie.year
-          }))
-        });
+      if (!movie) {
+        return json({ streams: [] });
       }
 
-      if (type === "series" && catalog === "series") {
-        return response({ metas: [] });
-      }
-    }
-
-    if (path[0] === "meta") {
-      const movie = MOVIES.find(item => item.id === path[2]);
-
-      if (movie) {
-        return response({
-          meta: {
-            ...movie,
-            releaseInfo: movie.year
+      return json({
+        streams: [
+          {
+            name: "Fuente abierta",
+            title: movie.name,
+            url: movie.url,
+            behaviorHints: {
+              filename: movie.filename
+            }
           }
-        });
-      }
+        ]
+      });
     }
 
-    if (path[0] === "stream") {
-      return response({ streams: [] });
-    }
-
-    return response({ error: "No encontrado" });
+    return json({
+      error: "Recurso no encontrado"
+    }, 404);
   }
 };
