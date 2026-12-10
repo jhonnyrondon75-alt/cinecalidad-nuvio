@@ -6,7 +6,7 @@ const MOVIES = [
     name: "Big Buck Bunny",
     year: "2008",
     description: "Cortometraje animado de Blender Foundation.",
-    url: "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+    url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
     filename: "Big-Buck-Bunny.mp4"
   },
   {
